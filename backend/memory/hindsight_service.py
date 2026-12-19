@@ -30,7 +30,7 @@ except ImportError:  # works when this file is run directly as a script
 
 # Load backend/.env no matter where the command is run from.
 _ENV_PATH = Path(__file__).resolve().parents[1] / ".env"
-load_dotenv(_ENV_PATH, override=True)
+load_dotenv(_ENV_PATH, override=False)
 
 
 class MemoryConfigError(RuntimeError):
