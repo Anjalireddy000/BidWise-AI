@@ -1,0 +1,1 @@
+export const formatDate=v=>{if(!v)return"Not available";const d=new Date(v);return isNaN(d)? "Not available":d.toLocaleDateString("en-IN")};export const displayValue=v=>v==null||v===""?"Not specified in RFP":Array.isArray(v)?v.join(", "):String(v);

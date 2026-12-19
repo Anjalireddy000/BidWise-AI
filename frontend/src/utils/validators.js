@@ -1,0 +1,1 @@
+export function validateRfpFile(f){if(!f)return"Choose a file first.";if(!["pdf","docx"].includes(f.name.split(".").pop().toLowerCase()))return"Only PDF and DOCX files are supported.";if(f.size>15*1024*1024)return"File must be 15 MB or smaller.";if(!f.size)return"File is empty.";return null}
