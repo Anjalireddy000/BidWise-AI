@@ -2,19 +2,16 @@
 from fastapi import APIRouter, UploadFile, File, HTTPException
 import pymupdf
 
-from app.services.requirement_extractor import extract_requirements
-from app.services.summary_generator import generate_rfp_summary
+from app.ai_engine.proposal_service import proposal_service
 
 router = APIRouter()
 
 
-@router.post("/upload-rfp")
-async def upload_rfp(file: UploadFile = File(...)):
-
+async def extract_pdf_text(file: UploadFile):
     if not file.filename or not file.filename.lower().endswith(".pdf"):
         raise HTTPException(
             status_code=400,
-            detail="Only PDF files are allowed"
+            detail="Only PDF files are supported."
         )
 
     content = await file.read()
@@ -22,106 +19,66 @@ async def upload_rfp(file: UploadFile = File(...)):
     if not content:
         raise HTTPException(
             status_code=400,
-            detail="Uploaded file is empty"
+            detail="Uploaded file is empty."
         )
 
     try:
-        document = pymupdf.open(
-            stream=content,
-            filetype="pdf"
-        )
-
-        extracted_text = "\n".join(
-            page.get_text() for page in document
-        )
-
-        total_pages = len(document)
-        document.close()
+        with pymupdf.open(stream=content, filetype="pdf") as document:
+            extracted_text = "\n".join(
+                page.get_text("text") for page in document
+            )
+            total_pages = len(document)
 
         if not extracted_text.strip():
             raise HTTPException(
                 status_code=400,
-                detail="No readable text found in PDF"
+                detail="No readable text found in PDF."
             )
 
-        return {
-            "success": True,
-            "filename": file.filename,
-            "total_pages": total_pages,
-            "total_characters": len(extracted_text),
-            "extracted_text": extracted_text
-        }
+        return extracted_text, total_pages
 
     except HTTPException:
         raise
-
     except Exception:
         raise HTTPException(
             status_code=400,
-            detail="Invalid or unreadable PDF file"
+            detail="Invalid or unreadable PDF file."
         )
+
+
+@router.post("/upload-rfp")
+async def upload_rfp(file: UploadFile = File(...)):
+    extracted_text, total_pages = await extract_pdf_text(file)
+
+    return {
+        "success": True,
+        "filename": file.filename,
+        "total_pages": total_pages,
+        "total_characters": len(extracted_text),
+        "extracted_text": extracted_text
+    }
 
 
 @router.post("/upload-and-analyze")
 async def upload_and_analyze_rfp(file: UploadFile = File(...)):
-
-    if not file.filename or not file.filename.lower().endswith(".pdf"):
-        raise HTTPException(
-            status_code=400,
-            detail="Only PDF files are allowed"
-        )
-
-    content = await file.read()
-
-    if not content:
-        raise HTTPException(
-            status_code=400,
-            detail="Uploaded file is empty"
-        )
+    extracted_text, total_pages = await extract_pdf_text(file)
 
     try:
-        document = pymupdf.open(
-            stream=content,
-            filetype="pdf"
-        )
-
-        extracted_text = "\n".join(
-            page.get_text() for page in document
-        )
-
-        total_pages = len(document)
-        document.close()
-
-        if not extracted_text.strip():
-            raise HTTPException(
-                status_code=400,
-                detail="No readable text found in PDF"
-            )
-
-        # Step 1: Extract requirements
-        analysis_result = extract_requirements(extracted_text)
-
-        # Step 2: Generate structured summary
-        summary_result = generate_rfp_summary(
-            extracted_text,
-            analysis_result
-        )
+        analysis = proposal_service.analyze_rfp(extracted_text)
 
         return {
             "success": True,
             "filename": file.filename,
             "total_pages": total_pages,
             "total_characters": len(extracted_text),
-            "analysis": analysis_result,
-            "summary": summary_result["summary"]
+            "analysis": analysis,
+            "human_review_required": True
         }
 
-    except HTTPException:
-        raise
-
-    except Exception as e:
-     print("UPLOAD AND ANALYZE ERROR:", repr(e))
-    raise HTTPException(
-        status_code=500,
-        detail=f"Internal error: {str(e)}"
-    )
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc))
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=f"AI analysis failed: {str(exc)}"
+        )
