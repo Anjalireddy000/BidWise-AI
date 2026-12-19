@@ -1,0 +1,1 @@
+export default function ErrorMessage({message,onRetry}){return message?<div className="rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-700">{message}{onRetry&&<button className="ml-3 underline" onClick={onRetry}>Retry</button>}</div>:null}
